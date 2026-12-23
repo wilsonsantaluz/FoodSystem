@@ -1,0 +1,74 @@
+name: CI/CD · FoodSystem
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: foodsystem-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    name: Build, test and smoke-test container
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build (Angular tests + build, Maven verify)
+        run: docker build --tag foodsystem:ci .
+      - name: Start a clean demo container
+        run: docker run -d --name foodsystem-ci -e SPRING_PROFILES_ACTIVE=demo --tmpfs /tmp -p 127.0.0.1:18080:8080 foodsystem:ci
+      - name: Test health, frontend and GraphQL
+        run: bash scripts/smoke-test.sh http://127.0.0.1:18080
+      - name: Export validated image for delivery
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        run: docker save foodsystem:ci | gzip > foodsystem.tar.gz
+      - name: Upload validated image
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: actions/upload-artifact@v6
+        with:
+          name: container-image
+          path: foodsystem.tar.gz
+          retention-days: 1
+      - name: Logs on failure
+        if: failure()
+        run: docker logs foodsystem-ci || true
+      - name: Clean up smoke container
+        if: always()
+        run: docker rm -f foodsystem-ci || true
+
+  publish:
+    name: Continuous delivery · GHCR
+    needs: verify
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: container-image
+      - name: Load verified image
+        run: gzip -dc foodsystem.tar.gz | docker load
+      - name: Publish immutable commit tag
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag foodsystem:ci "$IMAGE:sha-$GITHUB_SHA"
+          docker push "$IMAGE:sha-$GITHUB_SHA"
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            docker tag foodsystem:ci "$IMAGE:latest"
+            docker push "$IMAGE:latest"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            docker tag foodsystem:ci "$IMAGE:$GITHUB_REF_NAME"
+            docker push "$IMAGE:$GITHUB_REF_NAME"
+          fi
+          docker logout ghcr.io

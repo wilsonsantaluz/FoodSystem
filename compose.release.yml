@@ -1,0 +1,18 @@
+services:
+  app:
+    image: ${FOODSYSTEM_IMAGE:-ghcr.io/wilsonsantaluz/foodsystem:latest}
+    ports:
+      - "127.0.0.1:${FOODSYSTEM_PORT:-8080}:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-}
+      FOODSYSTEM_DB_USER: ${FOODSYSTEM_DB_USER:-sa}
+      FOODSYSTEM_DB_PASSWORD: ${FOODSYSTEM_DB_PASSWORD:-}
+    volumes:
+      - foodsystem-data:/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+volumes:
+  foodsystem-data:

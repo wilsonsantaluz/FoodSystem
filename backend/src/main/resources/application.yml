@@ -1,0 +1,24 @@
+spring:
+  application:
+    name: foodsystem
+  datasource:
+    url: jdbc:h2:file:${FOODSYSTEM_DATA_DIR:./data}/foodsystem;DB_CLOSE_ON_EXIT=FALSE
+    username: ${FOODSYSTEM_DB_USER:sa}
+    password: ${FOODSYSTEM_DB_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+  graphql:
+    graphiql:
+      enabled: false
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+server:
+  shutdown: graceful
+  port: 8080

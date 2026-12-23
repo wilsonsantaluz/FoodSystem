@@ -1,0 +1,12 @@
+.git
+.github
+**/node_modules
+**/target
+**/dist
+**/.angular
+**/data
+.env
+.env.*
+*.mv.db
+*.trace.db
+docs

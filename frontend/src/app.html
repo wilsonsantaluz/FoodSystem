@@ -1,0 +1,57 @@
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand"><span class="mark">F</span><div><strong>FoodSystem</strong><small>Operação de restaurante</small></div></div>
+    <nav aria-label="Módulos">
+      <button [class.selected]="screen()==='products'" (click)="navigate('products')"><span>▦</span> Produtos</button>
+      <button [class.selected]="screen()==='menu'" (click)="navigate('menu')"><span>≡</span> Cardápio</button>
+      <button [class.selected]="screen()==='pos'" (click)="navigate('pos')"><span>▣</span> PDV</button>
+    </nav>
+    <div class="sidebar-footer">FoodSystem <small>v0.1 · Local</small></div>
+  </aside>
+  <main>
+    <header class="topbar"><span>Gestão e atendimento</span><button class="secondary" (click)="reload()" [disabled]="loading()">↻ Atualizar</button></header>
+    <section class="workspace">
+      @if(error()) { <div role="alert" class="alert error">{{error()}} <button (click)="error.set('')" aria-label="Dispensar">×</button></div> }
+      @if(message()) { <div role="status" class="alert success">{{message()}} <button (click)="message.set('')" aria-label="Dispensar">×</button></div> }
+      @if(screen()==='products') {
+        <div class="heading"><div><h1>Produtos</h1><p>Cadastro de itens, categorias e preços.</p></div><div class="actions"><button class="secondary" (click)="categoryEditor.set(true)">+ Categoria</button><button class="primary" (click)="edit()">+ Novo produto <small>F2</small></button></div></div>
+        <div class="panel">
+          <div class="toolbar"><input [(ngModel)]="search" (keyup.enter)="find()" placeholder="Pesquisar por código ou nome" aria-label="Pesquisar produtos"><button class="secondary" (click)="find()">Pesquisar</button></div>
+          <div class="table-wrap"><table><thead><tr><th>Código</th><th>Produto</th><th>Categoria</th><th>Unidade</th><th class="numeric">Preço</th><th>Situação</th><th>Cardápio</th><th></th></tr></thead>
+          <tbody>@for(p of products();track p.id) {<tr><td class="mono">{{p.code}}</td><td><strong>{{p.name}}</strong></td><td>{{p.category}}</td><td>{{p.unit}}</td><td class="numeric">{{money(p.priceCents)}}</td><td><span class="status" [class.inactive]="!p.active">{{p.active?'Ativo':'Inativo'}}</span></td><td>{{p.visible?'Visível':'Oculto'}}</td><td><button class="secondary small" (click)="edit(p)">Editar</button></td></tr>} @empty {<tr><td colspan="8" class="empty">{{loading()?'Carregando…':'Nenhum produto encontrado.'}}</td></tr>}</tbody></table></div>
+          <div class="table-footer"><span>Página {{productPage+1}} de {{totalPages()||1}}</span><button class="secondary" [disabled]="productPage===0" (click)="page(-1)">Anterior</button><button class="secondary" [disabled]="productPage+1>=totalPages()" (click)="page(1)">Próxima</button></div>
+        </div>
+      } @else if(screen()==='menu') {
+        <div class="heading"><div><h1>Cardápio</h1><p>Produtos disponíveis para venda.</p></div><button class="secondary" (click)="navigate('products')">Gerenciar produtos</button></div>
+        <div class="filters"><button [class.current]="!categoryFilter()" (click)="categoryFilter.set('')">Todos</button>@for(c of categories();track c.id){<button [class.current]="categoryFilter()===c.id" (click)="categoryFilter.set(c.id)">{{c.name}}</button>}</div>
+        <div class="cards">@for(p of visibleMenu();track p.id){<article class="product-card"><div class="category">{{p.category}}</div><h2>{{p.name}}</h2><span class="mono muted">{{p.code}} · {{p.unit}}</span><div class="product-bottom"><strong>{{money(p.priceCents)}}</strong><button class="secondary small" (click)="toggle(p)" [disabled]="busy()">Ocultar</button></div></article>} @empty {<p class="empty">Não há itens disponíveis nesta categoria. Ative a visibilidade em Produtos.</p>}</div>
+      } @else {
+        <div class="heading"><div><h1>Ponto de venda</h1><p>Selecione itens e registre o pagamento.</p></div><button class="secondary" (click)="navigate('menu')">Ver cardápio</button></div>
+        <div class="pos-layout">
+          <div class="panel pos-products"><div class="filters"><button [class.current]="!categoryFilter()" (click)="categoryFilter.set('')">Todos</button>@for(c of categories();track c.id){<button [class.current]="categoryFilter()===c.id" (click)="categoryFilter.set(c.id)">{{c.name}}</button>}</div>
+          <div class="cards compact">@for(p of visibleMenu();track p.id){<button class="pos-product" (click)="add(p)" [disabled]="busy()"><span class="category">{{p.category}} · {{p.code}}</span><strong>{{p.name}}</strong><span class="product-bottom"><b>{{money(p.priceCents)}}</b><span class="add">+</span></span></button>} @empty {<p class="empty">Cadastre produtos disponíveis para começar uma venda.</p>}</div></div>
+          <div class="panel checkout"><h2>Venda atual</h2>
+            <div class="cart-list">@for(line of cart();track line.product.id){<div class="cart-line"><div><strong>{{line.product.name}}</strong><small>{{money(line.product.priceCents)}}</small></div><div class="quantity"><button (click)="quantity(line.product.id,-1)" [disabled]="busy()">−</button><span>{{line.quantity}}</span><button (click)="quantity(line.product.id,1)" [disabled]="busy()">+</button></div><strong>{{money(+line.product.priceCents*line.quantity)}}</strong></div>} @empty {<p class="empty">Selecione um produto para iniciar.</p>}</div>
+            <div class="total"><span>Total</span><strong>{{money(total())}}</strong></div>
+            <label>Forma de pagamento<select [(ngModel)]="method" [disabled]="busy()"><option value="PIX">PIX</option><option value="CARD">Cartão</option><option value="CASH">Dinheiro</option></select></label>
+            @if(method==='CASH'){<label>Valor recebido (R$)<input [(ngModel)]="received" inputmode="decimal" placeholder="0,00" [disabled]="busy()"></label>}
+            <button class="primary finish" [disabled]="cart().length===0||busy()" (click)="checkout()">Finalizar venda <small>F9</small></button>
+            @if(receipt();as r){<div class="receipt"><strong>Venda registrada</strong><span>Total: {{money(r.totalCents)}}</span><span>Troco: {{money(r.changeCents)}}</span><small>{{r.id}}</small></div>}
+          </div>
+        </div>
+      }
+    </section>
+  </main>
+</div>
+@if(editor(); as form) {
+  <div class="backdrop" (click)="!busy() && editor.set(null)"><form class="modal" role="dialog" aria-modal="true" aria-label="Editar produto" (click)="$event.stopPropagation()" (ngSubmit)="save()">
+    <div class="modal-heading"><h2>{{form.id?'Editar produto':'Novo produto'}}</h2><button type="button" class="secondary" (click)="editor.set(null)" [disabled]="busy()" aria-label="Fechar">×</button></div>
+    @if(error()){<p class="alert error" role="alert">{{error()}}</p>}
+    <div class="form-grid"><label>Código<input name="code" [(ngModel)]="form.code" required maxlength="30"></label><label>Unidade<input name="unit" [(ngModel)]="form.unit" required maxlength="12"></label><label class="wide">Descrição<input name="name" [(ngModel)]="form.name" required maxlength="160"></label><label>Categoria<select name="category" [(ngModel)]="form.categoryId" required><option value="" disabled>Selecione</option>@for(c of categories();track c.id){<option [value]="c.id">{{c.name}}</option>}</select></label><label>Preço (R$)<input name="price" [(ngModel)]="form.price" required inputmode="decimal"></label><label class="check"><input name="active" type="checkbox" [(ngModel)]="form.active"> Produto ativo</label><label class="check"><input name="visible" type="checkbox" [(ngModel)]="form.visible"> Exibir no cardápio</label></div>
+    @if(categories().length===0){<p class="muted">Cadastre uma categoria antes de adicionar produtos.</p>}
+    <div class="modal-footer"><button type="button" class="secondary" (click)="editor.set(null)" [disabled]="busy()">Cancelar</button><button type="submit" class="primary" [disabled]="busy()||categories().length===0">Salvar produto</button></div>
+  </form></div>
+}
+@if(categoryEditor()) {
+  <div class="backdrop"><form class="modal narrow" role="dialog" aria-modal="true" aria-label="Nova categoria" (ngSubmit)="createCategory()"><div class="modal-heading"><h2>Nova categoria</h2><button type="button" class="secondary" (click)="categoryEditor.set(false)" [disabled]="busy()">×</button></div>@if(error()){<p role="alert" class="alert error">{{error()}}</p>}<label>Nome<input name="categoryName" [(ngModel)]="categoryName" required maxlength="80"></label><div class="modal-footer"><button type="button" class="secondary" (click)="categoryEditor.set(false)" [disabled]="busy()">Cancelar</button><button type="submit" class="primary" [disabled]="busy()">Salvar</button></div></form></div>
+}

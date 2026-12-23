@@ -1,0 +1,36 @@
+services:
+  app:
+    build: .
+    image: foodsystem:local
+    ports:
+      - "127.0.0.1:${FOODSYSTEM_PORT:-8080}:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE-demo}
+      FOODSYSTEM_DB_USER: ${FOODSYSTEM_DB_USER:-sa}
+      FOODSYSTEM_DB_PASSWORD: ${FOODSYSTEM_DB_PASSWORD:-}
+    volumes:
+      - foodsystem-data:/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+  rabbitmq:
+    image: rabbitmq:4-management
+    profiles: ["messaging"]
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-foodsystem}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-local-dev-only}
+    ports:
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+volumes:
+  foodsystem-data:
+  rabbitmq-data:

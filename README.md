@@ -1,107 +1,86 @@
 # FoodSystem
 
-Aplicação demonstrativa de gestão para restaurantes, com **Java + Spring Boot + GraphQL + Angular**, inspirada nas regras de negócio do [RhemAliceFood-Net](https://github.com/wilsonsantaluz/RhemAliceFood-Net).
+Sistema demonstrativo local de gestão de restaurante desenvolvido em Java, GraphQL e Angular.
 
-> **Estado:** planejamento / bootstrap. Ainda não há backend ou frontend implementado.
+> **MVP 0.1:** catálogo, cardápio e checkout de balcão. Projeto de estudo; não está homologado para operação comercial ou fiscal.
 
-## Objetivo
+## Funcionalidades
+- **Produtos:** categorias, código único, descrição, unidade, preço em centavos, ativo/inativo, pesquisa e edição modal.
+- **Cardápio:** produtos ativos com visibilidade configurável e filtros por categoria.
+- **PDV:** seleção por categoria, carrinho, quantidade, pagamento manual em dinheiro, PIX ou cartão; troco e registro de venda transacional com proteção contra duplicidade.
 
-Construir um MVP independente, local-first, com três fluxos:
+O carrinho é temporário no navegador. Não há comandas persistidas, emissão fiscal, estoque, TEF, integração de pagamentos, delivery ou multiempresa.
+Não há autenticação no MVP: executar somente em ambiente local de demonstração.
 
-1. **Produtos:** categorias, unidades, código, descrição, preço, ativo/inativo e pesquisa.
-2. **Cardápio:** associação dos produtos, ordem de exibição, disponibilidade e consultas por categoria.
-3. **PDV:** abertura de pedido, inclusão/remoção de itens, ajuste de quantidades, cálculo de total, fechamento e registro de pagamento manual (dinheiro/PIX/cartão).
+## Stack
+Java 25 LTS · Spring Boot 4.1.3 · Spring for GraphQL · JPA/Hibernate · Flyway · H2 em arquivo · Angular 22 · TypeScript · Docker Compose · GitHub Actions.
 
-Fora do MVP: fiscal/NFC-e, TEF, estoque, compras, cozinha, delivery, financeiro contábil e SaaS multi-tenant.
+## Executar com Docker
 
-## Stack proposta
-
-- **Java 25 LTS** (Java 27 será avaliado separadamente para experimentação)
-- **Spring Boot 4.x** + Spring for GraphQL
-- **Jakarta Persistence / Hibernate** com Spring Data JPA
-- **H2 em arquivo** + Flyway para persistência local sem servidor de banco
-- **Angular 22** + TypeScript + Angular Material + Apollo Angular ou graphql-request (a decidir no bootstrap)
-- **Maven Wrapper**, JUnit, Mockito, testes de integração, Vitest
-- Versões exatas fixadas e verificadas durante o bootstrap
-
-SQLite fica como alternativa de pesquisa: o suporte JPA exige dialeto comunitário, que deve ser testado antes de substituição.
-
-## Estrutura alvo
-
-```text
-FoodSystem/
-├── backend/
-│   ├── pom.xml
-│   └── src/
-│       ├── main/
-│       │   ├── java/br/com/foodsystem/
-│       │   │   ├── catalog/
-│       │   │   │   ├── domain/
-│       │   │   │   ├── application/
-│       │   │   │   ├── infrastructure/
-│       │   │   │   └── graphql/
-│       │   │   ├── menu/
-│       │   │   ├── sales/
-│       │   │   └── shared/
-│       │   └── resources/
-│       │       ├── graphql/
-│       │       └── db/migration/
-│       └── test/
-├── frontend/
-│   └── src/app/
-│       ├── core/
-│       ├── shared/
-│       └── features/
-│           ├── products/
-│           ├── menu/
-│           └── pos/
-├── docs/
-│   ├── scope.md
-│   └── migration-map.md
-└── README.md
+```bash
+docker compose up --build -d
 ```
 
-**Arquitetura:** monólito modular; domínios e regras independentes de JPA e GraphQL; controllers/resolvers delegam a casos de uso; repositórios e transações na infraestrutura. Evitar abstrações extras sem necessidade.
+Acesse http://localhost:8080. O perfil demo cria dados fictícios apenas quando o cadastro está vazio. Para iniciar sem dados: defina `SPRING_PROFILES_ACTIVE=` explicitamente em ambiente de execução (na configuração de release, o padrão já é vazio).
+O banco permanece no volume `foodsystem-data`; atualizar o container não apaga o banco.
 
-## Regras iniciais
+```bash
+docker compose logs -f app
+docker compose down
+```
 
-- Dinheiro representado em **centavos inteiros** (`long`), nunca `double` ou `float`.
-- Código de produto único, normalizado sem diferenciação de maiúsculas/minúsculas.
-- Pedido armazena snapshot do nome e preço unitário, preservando histórico.
-- Itens e pagamentos usam transações de banco; fechamento é atômico.
-- Não permitir modificar pedido pago ou cancelado.
-- Alterações de quantidade devem recalcular totais no servidor.
-- Mutações de finalização precisam de proteção contra duplicação (idempotência).
-- Exclusão de produto já vendido não deve apagar seu histórico.
-- Banco local fica fora do repositório e deve admitir backup consistente.
-- API GraphQL limitada por paginação, profundidade/complexidade e autorização; não expor entidades JPA diretamente.
-- Nunca realizar operações destrutivas sobre banco de origem ou banco local sem autorização explícita.
+Não utilize `down -v` com dados que deseja preservar.
 
-## Referências de migração
+## Desenvolvimento local
 
-Consultar as regras, sem copiar ou alterar a origem, em `RhemAliceFood-Net`:
+Pré-requisitos: JDK 25, Maven 3.9+, Node.js 24.15+.
 
-- `src/01-Core/RhemAliceFood.Domain/Entities/Catalog/Product.cs`
-- `src/01-Core/RhemAliceFood.Domain/Entities/Catalog/ProductPrice.cs`
-- `src/01-Core/RhemAliceFood.Domain/Entities/Sales/OrderEntities.cs`
-- `src/01-Core/RhemAliceFood.Application/Modules/Catalog/MenuViewService.cs`
-- `src/01-Core/RhemAliceFood.Application/Modules/Sales/OrderService.cs`
-- `src/01-Core/RhemAliceFood.Application/Modules/Sales/CashAndPaymentService.cs`
-- `docs/business-rules.md`
+```bash
+cd backend
+mvn spring-boot:run -Dspring-boot.run.profiles=demo
+```
 
-## Ordem de implementação
+Em outro terminal:
 
-1. Bootstrap Spring, H2, Flyway, GraphQL e teste de execução.
-2. Entidades, migrações e CRUD de produtos/categorias com validação.
-3. Cardápio e consultas GraphQL.
-4. Pedido/itens, valores em centavos, fechamento transacional e idempotência.
-5. Angular com três áreas, grid + modal e PDV denso com atalhos.
-6. Testes, seed fictício opcional, CI e instruções de execução local.
+```bash
+cd frontend
+npm ci
+npm start
+```
 
-## Execução
+Acesse http://localhost:4200. As solicitações GraphQL passam pelo proxy de desenvolvimento.
 
-Os comandos executáveis serão documentados depois que o código e os wrappers forem adicionados. O README não declara funcionalidades ainda inexistentes como concluídas.
+## Testes
+```bash
+cd backend && mvn verify
+cd ../frontend && npm ci && npm test && npm run build
+```
 
-## Licença e proveniência
+O Dockerfile executa os testes e o build antes de produzir a imagem final.
 
-A origem `RhemAliceFood-Net` é privada. A migração deve ser uma **reimplementação independente** de conceitos e regras permitidos, verificando autorização e titularidade antes de transferir fontes, dados, imagens ou outros ativos ao repositório público.
+## GitHub Actions: CI e entrega contínua
+O workflow [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml) executa build, testes e smoke test HTTP.
+Push na main ou tag v* publica a **mesma imagem validada** no GitHub Container Registry:
+- `ghcr.io/wilsonsantaluz/foodsystem:latest` — main
+- `ghcr.io/wilsonsantaluz/foodsystem:sha-<commit>` — versão por commit
+- `ghcr.io/wilsonsantaluz/foodsystem:v0.1.0` — quando a tag correspondente for criada
+
+Para executar uma imagem publicada, autentique no GHCR se necessário:
+```bash
+docker compose -f compose.release.yml pull
+docker compose -f compose.release.yml up -d
+```
+Defina FOODSYSTEM_IMAGE para selecionar uma tag específica.
+A publicação de artefatos é CD; deploy automático em VPS/cloud ainda não está configurado.
+
+## Evolução de mensageria
+```bash
+docker compose --profile messaging up -d
+```
+O broker RabbitMQ fica opcional, com console de desenvolvimento em http://localhost:15672.
+As credenciais de exemplo são apenas locais; altere-as antes de uso compartilhado.
+Não existe integração AMQP ativa no MVP. Veja [arquitetura e evolução](docs/ARQUITETURA.md).
+
+## Documentação
+- [Arquitetura, segurança e evolução](docs/ARQUITETURA.md)
+- [Design system e aparência](docs/APARENCIA.md)

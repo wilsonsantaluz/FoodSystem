@@ -1,0 +1,46 @@
+type Query {
+  categories: [Category!]!
+  products(search: String = "", page: Int = 0, size: Int = 50): ProductPage!
+  menu(page: Int = 0, size: Int = 50): ProductPage!
+}
+type Mutation {
+  createCategory(name: String!): Category!
+  saveProduct(input: ProductInput!): Product!
+  setMenuVisibility(productId: ID!, visible: Boolean!, version: String!): Product!
+  checkout(input: CheckoutInput!): Receipt!
+}
+type Category { id: ID!, name: String! }
+type Product {
+  id: ID!
+  code: String!
+  name: String!
+  categoryId: ID!
+  category: String!
+  unit: String!
+  priceCents: String!
+  active: Boolean!
+  visible: Boolean!
+  version: String!
+}
+type ProductPage { items: [Product!]!, totalPages: Int!, totalItems: String! }
+input ProductInput {
+  id: ID
+  code: String!
+  name: String!
+  categoryId: ID!
+  unit: String!
+  priceCents: String!
+  active: Boolean!
+  visible: Boolean!
+  version: String
+}
+enum PaymentMethod { CASH PIX CARD }
+input SaleItemInput { productId: ID!, quantity: Int! }
+input CheckoutInput {
+  requestId: ID!
+  method: PaymentMethod!
+  receivedCents: String!
+  expectedTotalCents: String!
+  items: [SaleItemInput!]!
+}
+type Receipt { id: ID!, createdAt: String!, totalCents: String!, receivedCents: String!, changeCents: String!, method: PaymentMethod! }
