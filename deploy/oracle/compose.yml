@@ -1,0 +1,20 @@
+services:
+  app:
+    image: ${FOODSYSTEM_IMAGE:?missing release image}
+    ports:
+      - "127.0.0.1:${FOODSYSTEM_PORT:-18081}:8080"
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE-demo}
+      FOODSYSTEM_DB_USER: ${FOODSYSTEM_DB_USER:-sa}
+      FOODSYSTEM_DB_PASSWORD: ${FOODSYSTEM_DB_PASSWORD:-}
+    volumes:
+      - foodsystem-data:/data
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp"]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    stop_grace_period: 45s
+volumes:
+  foodsystem-data:
+    name: foodsystem-oracle-data

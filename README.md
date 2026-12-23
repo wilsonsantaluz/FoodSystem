@@ -58,20 +58,19 @@ cd ../frontend && npm ci && npm test && npm run build
 
 O Dockerfile executa os testes e o build antes de produzir a imagem final.
 
-## GitHub Actions: CI e entrega contínua
+## GitHub Actions: CI e deploy Oracle
 O workflow [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml) executa build, testes e smoke test HTTP.
-Push na main ou tag v* publica a **mesma imagem validada** no GitHub Container Registry:
-- `ghcr.io/wilsonsantaluz/foodsystem:latest` — main
-- `ghcr.io/wilsonsantaluz/foodsystem:sha-<commit>` — versão por commit
-- `ghcr.io/wilsonsantaluz/foodsystem:v0.1.0` — quando a tag correspondente for criada
+Após sucesso em main/tags, gera o artefato `foodsystem-release` com o JAR verificado.
 
-Para executar uma imagem publicada, autentique no GHCR se necessário:
-```bash
-docker compose -f compose.release.yml pull
-docker compose -f compose.release.yml up -d
-```
-Defina FOODSYSTEM_IMAGE para selecionar uma tag específica.
-A publicação de artefatos é CD; deploy automático em VPS/cloud ainda não está configurado.
+O deploy contínuo é destinado a **https://foodsystem.wrluz.com**, em uma VPS Oracle com Docker.
+O job de deploy usa SSH e prepara uma imagem nativa ARM64 ou AMD64 sem recompilar o código.
+É habilitado somente depois de configurar credenciais, variáveis e acesso ao servidor.
+A aplicação fica vinculada ao loopback (porta 18081), atrás de HTTPS e proteção de acesso no proxy.
+
+- [Guia de deploy Oracle](docs/DEPLOY-ORACLE.md)
+- GHCR é opcional: definir `PUBLISH_GHCR=true` quando o pacote estiver autorizado.
+  A imagem desse registry é AMD64, produzida pelo runner de CI.
+  A implantação Oracle não depende dele.
 
 ## Evolução de mensageria
 ```bash

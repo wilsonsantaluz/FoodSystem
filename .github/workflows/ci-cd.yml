@@ -10,7 +10,7 @@ permissions:
   contents: read
 concurrency:
   group: foodsystem-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 jobs:
   verify:
     name: Build, test and smoke-test container
@@ -24,11 +24,27 @@ jobs:
         run: docker run -d --name foodsystem-ci -e SPRING_PROFILES_ACTIVE=demo --tmpfs /tmp -p 127.0.0.1:18080:8080 foodsystem:ci
       - name: Test health, frontend and GraphQL
         run: bash scripts/smoke-test.sh http://127.0.0.1:18080
-      - name: Export validated image for delivery
+      - name: Extract tested, platform-independent release JAR
         if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          docker cp foodsystem-ci:/app/foodsystem.jar release/foodsystem.jar
+          cp deploy/oracle/{Dockerfile,compose.yml,deploy.sh} release/
+          (cd release && sha256sum foodsystem.jar > SHA256SUMS)
+          tar -czf foodsystem-release.tar.gz -C release .
+      - name: Upload validated release
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        uses: actions/upload-artifact@v6
+        with:
+          name: foodsystem-release
+          path: foodsystem-release.tar.gz
+          retention-days: 14
+      - name: Export verified image for optional GHCR
+        if: vars.PUBLISH_GHCR == 'true' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         run: docker save foodsystem:ci | gzip > foodsystem.tar.gz
       - name: Upload validated image
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+        if: vars.PUBLISH_GHCR == 'true' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         uses: actions/upload-artifact@v6
         with:
           name: container-image
@@ -41,10 +57,51 @@ jobs:
         if: always()
         run: docker rm -f foodsystem-ci || true
 
-  publish:
-    name: Continuous delivery · GHCR
+  oracle:
+    name: Deploy · Oracle VPS
     needs: verify
-    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    if: vars.ORACLE_DEPLOY_ENABLED == 'true' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    environment:
+      name: oracle
+      url: https://foodsystem.wrluz.com
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    concurrency:
+      group: foodsystem-oracle
+      cancel-in-progress: false
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: foodsystem-release
+      - name: Transfer verified JAR and deploy on native CPU architecture
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.ORACLE_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.ORACLE_KNOWN_HOSTS }}
+          ORACLE_HOST: ${{ vars.ORACLE_HOST }}
+          ORACLE_USER: ${{ vars.ORACLE_USER }}
+          ORACLE_PORT: ${{ vars.ORACLE_SSH_PORT || '22' }}
+        run: |
+          set -euo pipefail
+          [[ "$ORACLE_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ ]]
+          [[ "$ORACLE_USER" =~ ^[a-z_][a-z0-9_-]*$ ]]
+          [[ "$ORACLE_PORT" =~ ^[0-9]{1,5}$ ]]
+          [[ -n "$SSH_PRIVATE_KEY" && -n "$SSH_KNOWN_HOSTS" ]]
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          umask 077
+          TMP_SSH="$(mktemp -d)"
+          trap 'rm -rf "$TMP_SSH"' EXIT
+          printf '%s\n' "$SSH_PRIVATE_KEY" > "$TMP_SSH/key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$TMP_SSH/known_hosts"
+          opt=(-i "$TMP_SSH/key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$TMP_SSH/known_hosts" -o ConnectTimeout=20)
+          target="$ORACLE_USER@$ORACLE_HOST"
+          archive="foodsystem-$GITHUB_SHA.tar.gz"
+          scp -P "$ORACLE_PORT" "${opt[@]}" foodsystem-release.tar.gz "$target:$archive"
+          ssh -p "$ORACLE_PORT" "${opt[@]}" "$target" "set -eu; umask 077; mkdir -p ~/foodsystem-deploy/releases/$GITHUB_SHA; tar -xzf ~/$archive -C ~/foodsystem-deploy/releases/$GITHUB_SHA; bash ~/foodsystem-deploy/releases/$GITHUB_SHA/deploy.sh $GITHUB_SHA; rm -f ~/$archive"
+
+  publish:
+    name: Optional registry · GHCR
+    needs: verify
+    if: vars.PUBLISH_GHCR == 'true' && github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-latest
     permissions:
       contents: read

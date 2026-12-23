@@ -34,9 +34,13 @@ Proposta:
 
 ## CI/CD
 Pull requests e pushes compilam e testam o projeto dentro do Dockerfile.
-O mesmo container é iniciado para smoke test. Somente após sucesso, main/tags publicam no GHCR.
-Uma tag sha-<commit> permite selecionar exatamente a versão validada. Não há deploy remoto automático:
-a etapa depende de ambiente/host, autenticação, backup, estratégia de migração e rollback.
+O mesmo container é iniciado para smoke test. Somente após sucesso, main/tags geram
+um artefato com o JAR validado e checksum. A VPS Oracle recebe o release via SSH,
+monta o runtime nativo na arquitetura da instância, preserva o volume e valida a saúde.
+A publicação no GHCR é opcional e independente; não é requisito para deploy.
+Deploy remoto na main depende de configuração explícita de acesso e da variável
+ORACLE_DEPLOY_ENABLED. A aplicação permanece em loopback e o proxy HTTPS protege
+todas as rotas da demonstração. Ver [deploy Oracle](DEPLOY-ORACLE.md).
 
 ## Segurança e limites
 Bootstrap de demonstração: bind padrão em loopback, não publicar em rede pública.
